@@ -1,0 +1,14 @@
+[project]
+name = "creditrisk"
+version = "0.1.0"
+description = "Loan default prediction and credit risk scoring"
+requires-python = ">=3.9"
+dependencies = ["numpy", "pandas", "scikit-learn", "xgboost"]
+
+[project.optional-dependencies]
+api = ["flask"]
+dev = ["pytest>=7"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
