@@ -61,9 +61,16 @@ def main(argv=None) -> int:
         print(table[["val_auc", "roc_auc", "gini", "ks", "pr_auc", "brier", "mean_predicted",
                      "default_rate"]].round(3).to_string())
         best = table["val_auc"].idxmax()  # chosen on validation, never on test
+        # the chosen model is refitted on train + validation so the saved model
+        # has seen the most recent six months of loans
+        final = MODELS[best]().fit(*xy(pd.concat([tr, va])))
+        Xt, yt = xy(te)
+        refit = evaluate(yt, final.predict_proba(Xt)[:, 1])
+        print(f"{best} refitted on train+val: test AUC {refit['roc_auc']:.3f}, "
+              f"mean predicted {refit['mean_predicted']:.3f} vs observed {refit['default_rate']:.3f}")
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         with open(args.out, "wb") as f:
-            pickle.dump({"name": best, "model": fitted[best]}, f)
+            pickle.dump({"name": best, "model": final, "trained_to": str(va["issue_date"].max().date())}, f)
         print(f"saved {best} (best validation AUC) to {args.out}")
 
     elif args.command == "explain":
