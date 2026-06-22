@@ -1,4 +1,4 @@
-"""Command line: python -m creditrisk {generate,train,explain} ..."""
+"""Command line: python -m creditrisk {generate,train,explain,monitor} ..."""
 from __future__ import annotations
 
 import argparse
@@ -31,6 +31,10 @@ def main(argv=None) -> int:
     e.add_argument("--data", default="out/loans.csv")
     e.add_argument("--model", default="out/model.pkl")
     e.add_argument("--repeats", type=int, default=5)
+
+    mo = sub.add_parser("monitor", help="input drift (PSI) and predicted vs observed default by quarter")
+    mo.add_argument("--data", default="out/loans.csv")
+    mo.add_argument("--model", default="out/model.pkl")
 
     args = p.parse_args(argv)
     pd.set_option("display.width", 120)
@@ -83,6 +87,22 @@ def main(argv=None) -> int:
         imp = permutation_importance(saved["model"], X, y, n_repeats=args.repeats)
         print(f"permutation importance for {saved['name']} (ROC-AUC drop on the test set)")
         print(imp.round(4).to_string(index=False))
+
+    elif args.command == "monitor":
+        from .features import NUMERIC
+        from .monitor import by_quarter, feature_psi, psi
+
+        with open(args.model, "rb") as f:
+            model = pickle.load(f)["model"]
+        df = _load(args.data)
+        tr, _, te = out_of_time_split(df)
+        Xr, _ = xy(tr)
+        Xt, _ = xy(te)
+        score_psi = psi(model.predict_proba(Xr)[:, 1], model.predict_proba(Xt)[:, 1])
+        print(f"score PSI, train window vs test window: {score_psi:.4f}")
+        print(feature_psi(Xr, Xt, NUMERIC).head(8).round(4).to_string(index=False))
+        print("\npredicted vs observed default rate by issue quarter:")
+        print(by_quarter(df, model.predict_proba(xy(df)[0])[:, 1]).round(3).to_string())
     return 0
 
 

@@ -73,3 +73,18 @@ def test_models_rank_better_than_chance(splits, name):
     X, y = xy(te)
     p = model.predict_proba(X)[:, 1]
     assert evaluate(y, p)["roc_auc"] > 0.62
+
+
+def test_psi_detects_a_shift():
+    from creditrisk.monitor import by_quarter, psi
+
+    rng = np.random.default_rng(1)
+    ref = rng.normal(0, 1, 5000)
+    assert psi(ref, rng.normal(0, 1, 5000)) < 0.02
+    assert psi(ref, rng.normal(0.8, 1, 5000)) > 0.25
+    assert psi(np.zeros(100), np.r_[np.zeros(50), np.ones(50)]) > 0.25
+
+    df = pd.DataFrame({"issue_date": pd.to_datetime(["2024-01-05", "2024-02-01", "2024-04-02"]),
+                       "default": [0, 1, 1]})
+    t = by_quarter(df, [0.2, 0.4, 0.5])
+    assert t.loc["2024Q1", "observed"] == 0.5 and t.loc["2024Q2", "gap"] == pytest.approx(0.5)
