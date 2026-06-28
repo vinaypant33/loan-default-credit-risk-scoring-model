@@ -88,3 +88,27 @@ def test_psi_detects_a_shift():
                        "default": [0, 1, 1]})
     t = by_quarter(df, [0.2, 0.4, 0.5])
     assert t.loc["2024Q1", "observed"] == 0.5 and t.loc["2024Q2", "gap"] == pytest.approx(0.5)
+
+
+def test_score_scaling():
+    from creditrisk.scorecard import pd_to_score
+
+    # 10:1 odds of repaying -> 600; doubling the odds adds 20 points
+    assert pd_to_score(1 / 11) == pytest.approx(600)
+    assert pd_to_score(1 / 21) == pytest.approx(620)
+    assert pd_to_score(0.5) < pd_to_score(0.1)
+
+
+def test_reason_codes_name_the_risk_drivers(splits):
+    from creditrisk.models import logistic
+    from creditrisk.scorecard import reason_codes
+
+    tr, _, te = splits
+    model = logistic().fit(*xy(tr))
+    X, _ = xy(te)
+    risky = X.copy().head(1)
+    risky["dti"] = 60.0
+    risky["delinquencies_2y"] = 4
+    reasons = reason_codes(model, pd.concat([X.head(200), risky]), top=3)
+    assert len(reasons) == 201 and all(len(r) <= 3 for r in reasons)
+    assert "debt-to-income ratio is high" in reasons[-1]

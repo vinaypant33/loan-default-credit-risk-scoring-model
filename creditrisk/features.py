@@ -8,7 +8,9 @@ from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-NUMERIC = ["age", "log_income", "employment_years", "emp_missing", "loan_amount", "term_60",
+# Age is deliberately not a model input: it would surface as an adverse-action
+# reason, and most of its signal is credit history length, which is kept.
+NUMERIC = ["log_income", "employment_years", "emp_missing", "loan_amount", "term_60",
            "interest_rate", "grade_num", "dti", "credit_history_years", "open_accounts",
            "revolving_utilization", "util_missing", "delinquencies_2y", "inquiries_6m",
            "loan_to_income", "installment_to_income", "high_utilization", "any_delinquency"]
