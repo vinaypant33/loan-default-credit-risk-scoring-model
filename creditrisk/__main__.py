@@ -1,4 +1,4 @@
-"""Command line: python -m creditrisk {generate,train,explain,monitor} ..."""
+"""Command line: python -m creditrisk {generate,train,explain,monitor,score,serve} ..."""
 from __future__ import annotations
 
 import argparse
@@ -35,6 +35,16 @@ def main(argv=None) -> int:
     mo = sub.add_parser("monitor", help="input drift (PSI) and predicted vs observed default by quarter")
     mo.add_argument("--data", default="out/loans.csv")
     mo.add_argument("--model", default="out/model.pkl")
+
+    sc = sub.add_parser("score", help="score applications from a JSON file (or the built-in example)")
+    sc.add_argument("file", nargs="?", default=None)
+    sc.add_argument("--model", default="out/model.pkl")
+    sc.add_argument("--cutoff", type=float, default=0.15, help="refer applications with PD at or above this")
+
+    sv = sub.add_parser("serve", help="run the scoring API")
+    sv.add_argument("--model", default="out/model.pkl")
+    sv.add_argument("--cutoff", type=float, default=0.15)
+    sv.add_argument("--port", type=int, default=5000)
 
     args = p.parse_args(argv)
     pd.set_option("display.width", 120)
@@ -74,7 +84,9 @@ def main(argv=None) -> int:
               f"mean predicted {refit['mean_predicted']:.3f} vs observed {refit['default_rate']:.3f}")
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         with open(args.out, "wb") as f:
-            pickle.dump({"name": best, "model": final, "trained_to": str(va["issue_date"].max().date())}, f)
+            pickle.dump({"name": best, "model": final, "trained_to": str(va["issue_date"].max().date()),
+                         # reason codes always come from the (exactly decomposable) logistic model
+                         "reasons_model": MODELS["logistic"]().fit(*xy(pd.concat([tr, va])))}, f)
         print(f"saved {best} (best validation AUC) to {args.out}")
 
     elif args.command == "explain":
@@ -103,6 +115,22 @@ def main(argv=None) -> int:
         print(feature_psi(Xr, Xt, NUMERIC).head(8).round(4).to_string(index=False))
         print("\npredicted vs observed default rate by issue quarter:")
         print(by_quarter(df, model.predict_proba(xy(df)[0])[:, 1]).round(3).to_string())
+
+    elif args.command in ("score", "serve"):
+        from .service import Scorer, create_app, example_application
+
+        with open(args.model, "rb") as f:
+            scorer = Scorer(pickle.load(f), cutoff_pd=args.cutoff)
+        if args.command == "serve":
+            create_app(scorer).run(port=args.port)
+        else:
+            apps = json.loads(Path(args.file).read_text()) if args.file else [example_application()]
+            apps = apps if isinstance(apps, list) else [apps]
+            bad = {i: e for i, a in enumerate(apps) if (e := Scorer.validate(a))}
+            if bad:
+                print(json.dumps({"invalid": bad}, indent=2))
+                return 2
+            print(json.dumps(scorer.score(apps), indent=2))
     return 0
 
 
