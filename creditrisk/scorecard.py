@@ -9,7 +9,7 @@ With the defaults a score of 600 means 10:1 odds of repaying, and every 20
 points doubles the odds. Higher is safer.
 
 Reason codes come from the logistic model: for each applicant, each input's
-contribution is coefficient x (standardized value - population mean), and
+contribution is coefficient x (encoded value - training-population mean), and
 the inputs pushing risk up the most are reported, as adverse-action notices
 require. They are exact for the logistic model only.
 """
@@ -58,15 +58,21 @@ def score_bands(scores, y, edges=(0, 560, 590, 620, 650, 1000)) -> pd.DataFrame:
     return t
 
 
-def reason_codes(logistic_pipeline, X: pd.DataFrame, top: int = 3) -> list[list[str]]:
-    """Top inputs raising each applicant's risk, from a fitted logistic pipeline."""
+def reference_point(logistic_pipeline, X_train: pd.DataFrame) -> np.ndarray:
+    """Mean encoded input over the training population: the baseline reasons are measured from."""
+    return logistic_pipeline.named_steps["prep"].transform(X_train).mean(axis=0)
+
+
+def reason_codes(logistic_pipeline, X: pd.DataFrame, reference: np.ndarray, top: int = 3) -> list[list[str]]:
+    """Top inputs raising each applicant's risk above the reference applicant's,
+    from a fitted logistic pipeline. `reference` comes from reference_point()
+    on the training data; it must not be the mean of the batch being scored, or
+    a batch of one would always get zero contributions."""
     prep = logistic_pipeline.named_steps["prep"]
     coef = logistic_pipeline.named_steps["clf"].coef_[0]
     Z = prep.transform(X)
     names = prep.get_feature_names_out()
-    # standardized numeric columns already have mean 0 on the training data;
-    # for one-hot columns, compare with the training share via the scaler-free mean
-    contrib = (Z - Z.mean(axis=0)) * coef
+    contrib = (Z - reference) * coef
     out = []
     for row in contrib:
         order = np.argsort(row)[::-1]

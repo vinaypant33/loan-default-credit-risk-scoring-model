@@ -101,14 +101,18 @@ def test_score_scaling():
 
 def test_reason_codes_name_the_risk_drivers(splits):
     from creditrisk.models import logistic
-    from creditrisk.scorecard import reason_codes
+    from creditrisk.scorecard import reason_codes, reference_point
 
     tr, _, te = splits
-    model = logistic().fit(*xy(tr))
+    Xtr, ytr = xy(tr)
+    model = logistic().fit(Xtr, ytr)
+    ref = reference_point(model, Xtr)
     X, _ = xy(te)
     risky = X.copy().head(1)
     risky["dti"] = 60.0
     risky["delinquencies_2y"] = 4
-    reasons = reason_codes(model, pd.concat([X.head(200), risky]), top=3)
+    reasons = reason_codes(model, pd.concat([X.head(200), risky]), ref, top=3)
     assert len(reasons) == 201 and all(len(r) <= 3 for r in reasons)
     assert "debt-to-income ratio is high" in reasons[-1]
+    # a batch of one gets the same reasons as inside a larger batch
+    assert reason_codes(model, risky, ref) == [reasons[-1]]

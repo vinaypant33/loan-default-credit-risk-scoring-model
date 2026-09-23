@@ -77,16 +77,21 @@ def main(argv=None) -> int:
         best = table["val_auc"].idxmax()  # chosen on validation, never on test
         # the chosen model is refitted on train + validation so the saved model
         # has seen the most recent six months of loans
-        final = MODELS[best]().fit(*xy(pd.concat([tr, va])))
+        X_all, y_all = xy(pd.concat([tr, va]))
+        final = MODELS[best]().fit(X_all, y_all)
         Xt, yt = xy(te)
         refit = evaluate(yt, final.predict_proba(Xt)[:, 1])
         print(f"{best} refitted on train+val: test AUC {refit['roc_auc']:.3f}, "
               f"mean predicted {refit['mean_predicted']:.3f} vs observed {refit['default_rate']:.3f}")
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         with open(args.out, "wb") as f:
+            from .scorecard import reference_point
+
+            # reason codes always come from the (exactly decomposable) logistic model
+            reasons_model = MODELS["logistic"]().fit(X_all, y_all)
             pickle.dump({"name": best, "model": final, "trained_to": str(va["issue_date"].max().date()),
-                         # reason codes always come from the (exactly decomposable) logistic model
-                         "reasons_model": MODELS["logistic"]().fit(*xy(pd.concat([tr, va])))}, f)
+                         "reasons_model": reasons_model,
+                         "reasons_reference": reference_point(reasons_model, X_all)}, f)
         print(f"saved {best} (best validation AUC) to {args.out}")
 
     elif args.command == "explain":

@@ -22,6 +22,7 @@ class Scorer:
         self.model = bundle["model"]
         self.name = bundle["name"]
         self.reasons_model = bundle["reasons_model"]
+        self.reasons_reference = bundle["reasons_reference"]
         self.cutoff_pd = cutoff_pd
 
     @staticmethod
@@ -42,7 +43,7 @@ class Scorer:
         X = add_features(df.assign(default=0))[NUMERIC + CATEGORICAL]
         p = self.model.predict_proba(X)[:, 1]
         scores = pd_to_score(p)
-        reasons = reason_codes(self.reasons_model, X)
+        reasons = reason_codes(self.reasons_model, X, self.reasons_reference)
         return [{"probability_of_default": round(float(pi), 4), "score": int(round(si)),
                  "decision": "approve" if pi < self.cutoff_pd else "refer",
                  "reasons": ri if pi >= self.cutoff_pd else []}
