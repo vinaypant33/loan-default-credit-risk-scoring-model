@@ -1,4 +1,4 @@
-"""Command line: python -m creditrisk {generate,train,explain,monitor,score,serve} ..."""
+"""Command line: python -m creditrisk {generate,train,explain,monitor,score,serve,report} ..."""
 from __future__ import annotations
 
 import argparse
@@ -45,6 +45,9 @@ def main(argv=None) -> int:
     sv.add_argument("--model", default="out/model.pkl")
     sv.add_argument("--cutoff", type=float, default=0.15)
     sv.add_argument("--port", type=int, default=5000)
+
+    rp = sub.add_parser("report", help="all results as markdown")
+    rp.add_argument("--write", action="store_true", help="write docs/results.md")
 
     args = p.parse_args(argv)
     pd.set_option("display.width", 120)
@@ -136,6 +139,17 @@ def main(argv=None) -> int:
                 print(json.dumps({"invalid": bad}, indent=2))
                 return 2
             print(json.dumps(scorer.score(apps), indent=2))
+
+    elif args.command == "report":
+        from .report import build_report
+
+        md = build_report()
+        if args.write:
+            out = Path(__file__).resolve().parent.parent / "docs" / "results.md"
+            out.parent.mkdir(exist_ok=True)
+            out.write_text(md, encoding="utf-8")
+            print(f"wrote {out}")
+        print(md)
     return 0
 
 
