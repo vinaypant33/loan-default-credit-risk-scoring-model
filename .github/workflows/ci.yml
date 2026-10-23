@@ -1,0 +1,27 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install numpy pandas scikit-learn xgboost flask pytest
+      - run: python -m pytest -q
+      - name: Generate, train, explain, monitor and score end to end
+        run: |
+          python -m creditrisk generate --n 6000
+          python -m creditrisk train
+          python -m creditrisk explain --repeats 1
+          python -m creditrisk monitor
+          python -m creditrisk score
